@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Open scientific molecular discovery and toxicology workbench"><title>OpenMolecular Workbench</title><link rel="stylesheet" href="./style.css"></head>
+<body><header><div class="brand"><span class="mark">✣</span><div><strong>OpenMolecular Workbench</strong><small>Open molecular discovery & toxicology</small></div></div><div class="headproject"><span>Project</span><button id="projectName" class="quiet">Caffeine · example</button></div><div class="headright"><button id="runnerStatus" class="status"><i></i> Browser mode</button><button id="helpBtn" class="iconbtn" title="Help">?</button><button id="settingsBtn" class="iconbtn" title="Runner settings">⚙</button></div></header>
+<div class="shell"><aside><div class="nav-label">WORKSPACE</div><nav id="nav"></nav><div class="sidebarFoot"><button data-nav="runner">◎ Runner & resources</button><button data-nav="projects">▣ Projects & imports</button><small>OMW · research workbench<br>Local-first • GitHub Pages ready</small></div></aside><main id="main" tabindex="-1"></main></div>
+<input id="importFile" type="file" multiple hidden accept=".json,.csv,.pdb,.cif,.sdf,.txt,.omw,.yaml,.yml,.log,.npz,.xtc,.dcd,.ipynb,.zip,.xml,.fasta">
+<dialog id="dialog"><div id="dialogContent"></div></dialog><div id="toast" role="status"></div>
+<script src="./app.js" defer></script></body></html>
