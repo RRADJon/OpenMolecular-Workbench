@@ -5,23 +5,24 @@ ort.env.webgpu.powerPreference='high-performance';
 const types={float32:Float32Array,float64:Float64Array,int32:Int32Array,uint32:Uint32Array,int64:BigInt64Array,uint64:BigUint64Array,int8:Int8Array,uint8:Uint8Array,bool:Uint8Array,int16:Int16Array,uint16:Uint16Array};
 function typed(t){if(!types[t.type]||!Array.isArray(t.dims)||!Array.isArray(t.data))throw Error('Unsupported tensor schema');let n=t.dims.reduce((a,b)=>{if(!Number.isSafeInteger(b)||b<0)throw Error('Invalid dimension');return a*b},1);if(n!==t.data.length||n>10e6)throw Error('Tensor length mismatch or exceeds limit');let vals=t.data.map(v=>{if(t.type==='int64'||t.type==='uint64'){if(typeof v==='number'&&!Number.isSafeInteger(v))throw Error('Unsafe integer; use a decimal string');return BigInt(v)}if(typeof v!=='number'||!Number.isFinite(v))throw Error('Invalid nonfinite tensor value');if(!t.type.startsWith('float')&&!Number.isInteger(v))throw Error('Invalid integer tensor');return v});let a=new types[t.type](vals);for(let i=0;i<a.length;i++)if(typeof a[i]==='bigint'?a[i]!==vals[i]:!Number.isFinite(a[i])||(!t.type.startsWith('float')&&a[i]!==vals[i]))throw Error('Tensor value is outside declared type range');return new ort.Tensor(t.type,a,t.dims)}
 export async function runONNX(modelBytes,input,options={}){
- if(!navigator.gpu)throw Error('WebGPU is not available; no silent WASM-only prediction.');
+ const provider=options.provider==='wasm'?'wasm':'webgpu';
+ if(provider==='webgpu'&&!navigator.gpu)throw Error('WebGPU unavailable. Select WebAssembly CPU explicitly.');
  if(!(modelBytes instanceof Uint8Array)||!modelBytes.length||modelBytes.length>512*1024*1024)throw Error('Provide a self-contained ONNX graph under 512 MB');
  if(!input||typeof input.feeds!=='object'||!input.feeds)throw Error('Provide JSON with a feeds object');
  let fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',modelBytes)),v=>v.toString(16).padStart(2,'0')).join('');
  if(input.model?.sha256&&input.model.sha256!==fingerprint)throw Error('ONNX file SHA-256 does not match the supplied model metadata');
  let profile=[],session,feeds={},output={};
- ort.env.webgpu.profiling={mode:'default'};ort.env.webgpu.profiling.ondata=d=>{if(profile.length<1000)profile.push({kernel:String(d.kernelName||d.name||d.opType||'GPU kernel'),startTime:d.startTime??null,endTime:d.endTime??null})};
+ ort.env.webgpu.profiling={mode:provider==='webgpu'?'default':'off'};ort.env.webgpu.profiling.ondata=d=>{if(profile.length<1000)profile.push({kernel:String(d.kernelName||d.name||d.opType||'GPU kernel'),startTime:d.startTime??null,endTime:d.endTime??null})};
  try{
-  let t0=performance.now();session=await ort.InferenceSession.create(modelBytes,{executionProviders:['webgpu'],graphOptimizationLevel:'all',extra:options.strict!==false?{session:{disable_cpu_ep_fallback:'1'}}:{},logSeverityLevel:2});
+  let t0=performance.now();session=await ort.InferenceSession.create(modelBytes,{executionProviders:[provider],graphOptimizationLevel:'all',extra:provider==='webgpu'&&options.strict!==false?{session:{disable_cpu_ep_fallback:'1'}}:{},logSeverityLevel:2});
   for(const n of session.inputNames){if(!Object.hasOwn(input.feeds,n))throw Error('Missing model input '+n);feeds[n]=typed(input.feeds[n])}
   for(const n of Object.keys(input.feeds))if(!session.inputNames.includes(n))throw Error('Unexpected model input '+n);
   let loaded=performance.now(),res=await session.run(feeds),run=performance.now()-loaded;
   for(const [n,t] of Object.entries(res)){let a=await t.getData();if(a.length>1e7)throw Error('Output exceeds import limit');if(Array.from(a).some(x=>typeof x==='number'&&!Number.isFinite(x)))throw Error('Nonfinite model output');output[n]={type:t.type,dims:t.dims,data:Array.from(a,x=>typeof x==='bigint'?x.toString():x)};t.dispose()}
   // Wait for GPU profiling callbacks to settle before reporting.
-  await ort.env.webgpu.device?.queue.onSubmittedWorkDone();await new Promise(r=>setTimeout(r,100));
-  if(!profile.length)throw Error('No GPU kernel profiling events observed. GPU execution cannot be confirmed on this adapter.');
-  let a=ort.env.webgpu.adapter?.info||{},modelMeta={...(input.model||{}),sha256:fingerprint};
+  if(provider==='webgpu'){await ort.env.webgpu.device?.queue.onSubmittedWorkDone();await new Promise(r=>setTimeout(r,100));}
+  if(provider==='webgpu'&&!profile.length)throw Error('No GPU kernel profiling events observed. GPU execution cannot be confirmed on this adapter.');
+  let a=provider==='webgpu'?(ort.env.webgpu.adapter?.info||{}):{},modelMeta={...(input.model||{}),sha256:fingerprint};
   let parity=null;
   if(input.reference){
    const atol=input.reference.atol??1e-5,rtol=input.reference.rtol??1e-4;
@@ -38,7 +39,7 @@ export async function runONNX(modelBytes,input,options={}){
    }
    if(!parity.passed)throw Error('Export parity failed for the supplied reference inputs: '+JSON.stringify(parity));
   }
-  return {outputs:output,rows:Object.entries(output).map(([name,x])=>({output:name,shape:x.dims.join(' × '),type:x.type,values:x.data.slice(0,16).join(', '),total_values:x.data.length})),metrics:{load_ms:loaded-t0,inference_ms:run,profiled_gpu_kernels:profile.length,strict_cpu_fallback_disabled:options.strict!==false,adapter:{vendor:a.vendor||'not disclosed',description:a.description||'not disclosed',fallback:a.isFallbackAdapter??'not disclosed'}},profile,model:modelMeta,parity,method:'ONNX Runtime Web 1.22.0 / WebGPU. GPU kernel events observed. Model identity, export parity and endpoint validity depend on the supplied artifact.'}
+  return {outputs:output,rows:Object.entries(output).map(([name,x])=>({output:name,shape:x.dims.join(' × '),type:x.type,values:x.data.slice(0,16).join(', '),total_values:x.data.length})),metrics:{provider,load_ms:loaded-t0,inference_ms:run,profiled_gpu_kernels:profile.length,strict_cpu_fallback_disabled:provider==='webgpu'&&options.strict!==false,adapter:{vendor:a.vendor||'not disclosed',description:a.description||'not disclosed',fallback:a.isFallbackAdapter??'not disclosed'}},profile,model:modelMeta,parity,method:'ONNX Runtime Web 1.22.0 / '+(provider==='webgpu'?'WebGPU (GPU kernels observed)':'WebAssembly CPU (no GPU claim)')+'. Model identity, export parity and endpoint validity depend on supplied artifact.'}
  }finally{for(let t of Object.values(feeds))t.dispose();if(session)await session.release();ort.env.webgpu.profiling.mode='off';ort.env.webgpu.profiling.ondata=undefined}
 }
 export async function onnxSmokeTest(){

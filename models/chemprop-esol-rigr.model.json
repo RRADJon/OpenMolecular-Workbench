@@ -1,0 +1,29 @@
+{
+  "name": "Chemprop ESOL RIGR D-MPNN",
+  "endpoint": "Aqueous log10 molar solubility (logS)",
+  "unit": "log10 mol/L",
+  "version": "OMW-ESOL-1",
+  "chemprop_version": "2.3.1",
+  "torch_version": "2.7.1+cpu",
+  "rdkit_version": "2026.09.2",
+  "data_source": "Delaney ESOL (DeepChem dataset, 1128 records)",
+  "data_url": "https://github.com/deepchem/deepchem/blob/master/datasets/delaney-processed.csv",
+  "dataset_sha256": "8c06a76f0c6487d29ab0f903e6a7a7139f189ab3c1178f159c8be8964602f189",
+  "model_sha256": "d5bd9314d56df254a7ecc09af4f863684b3818ff15729189f2fca390d25fba92",
+  "eligible_unique_molecules": 1116,
+  "split": {
+    "method": "canonical deduplication + non-overlapping Bemis-Murcko scaffold groups; seed 2026",
+    "train": 893,
+    "validation": 112,
+    "test": 111
+  },
+  "epochs": 60,
+  "best_epoch": 29,
+  "validation_rmse": 1.0061217687541544,
+  "test_metrics": {
+    "rmse_log10_mol_L": 1.033779409100708,
+    "mae_log10_mol_L": 0.8185549103864679
+  },
+  "native_dense_onnx_max_absolute_error": 1.430511474609375e-06,
+  "limits": "Research model; not OpenADMET and not a complete ADMET/toxicity panel. RIGR representation omits stereochemistry and formal charge features. No calibrated per-compound uncertainty or regulatory validation. Isotope-labeled, zero-bond, and >256-atom inputs are unsupported."
+}
